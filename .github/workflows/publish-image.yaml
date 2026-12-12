@@ -36,4 +36,4 @@ jobs:
             --metadata-file "$RUNNER_TEMP/image.json" .
           digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/image.json")"
           printf 'image=%s@%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
-          printf 'Published `%s@%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published %s@%s\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"

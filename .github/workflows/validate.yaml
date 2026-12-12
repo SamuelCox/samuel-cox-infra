@@ -1,0 +1,35 @@
+name: Validate and promote
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yaml
+
+  promote:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: promote-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Promote checked main revision for Flux
+        shell: bash
+        run: |
+          refs="$(git ls-remote --refs origin refs/heads/main refs/tags/production)"
+          main="$(awk '$2 == "refs/heads/main" {print $1}' <<< "$refs")"
+          production="$(awk '$2 == "refs/tags/production" {print $1}' <<< "$refs")"
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "main has advanced. Its own workflow will handle promotion."
+            exit 0
+          fi
+          git push --force-with-lease="refs/tags/production:$production" \
+            origin "$GITHUB_SHA:refs/tags/production"

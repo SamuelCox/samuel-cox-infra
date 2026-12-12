@@ -1,0 +1,37 @@
+"""Run the repository's credential-free infrastructure checks."""
+
+import argparse
+import subprocess
+
+TOFU_ROOT = "-chdir=tofu/digitalocean/production"
+KUSTOMIZE_PATHS = ("clusters/production", "infrastructure/production", "apps/production")
+
+
+def run(*args, quiet=False):
+    subprocess.run(
+        args,
+        check=True,
+        stdout=subprocess.DEVNULL if quiet else None,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("check", choices=("tofu", "kustomize"))
+    args = parser.parse_args()
+
+    if args.check == "tofu":
+        run("tofu", "fmt", "-check", "-recursive", "tofu")
+        run("tofu", TOFU_ROOT, "init", "-backend=false", "-input=false", "-lockfile=readonly")
+        run("tofu", TOFU_ROOT, "validate")
+    else:
+        for path in KUSTOMIZE_PATHS:
+            run("kubectl", "kustomize", path, quiet=True)
+            print(f"Rendered {path}", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error))

@@ -1,0 +1,142 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Production operation
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+          - bootstrap-flux
+          - configure-registry
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yaml
+
+  deploy:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    defaults:
+      run:
+        shell: bash
+        working-directory: tofu/digitalocean/production
+    env:
+      TF_IN_AUTOMATION: "true"
+      SPACES_STATE_BUCKET: ${{ vars.SPACES_STATE_BUCKET }}
+      TF_VAR_kubernetes_version: ${{ vars.DOKS_VERSION }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+
+      - name: Verify Flux bootstrap revision was promoted
+        if: inputs.operation == 'bootstrap-flux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          production="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/production" --jq .object.sha)"
+          if [[ "$production" != "$GITHUB_SHA" ]]; then
+            echo "Run bootstrap after this main revision has passed validation and been promoted."
+            exit 1
+          fi
+
+      - name: Run OpenTofu
+        id: tofu
+        env:
+          OPERATION: ${{ inputs.operation }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+        run: |
+          : "${SPACES_STATE_BUCKET:?Set the DigitalOcean Spaces state bucket name}"
+          : "${AWS_ACCESS_KEY_ID:?Set the Spaces access key ID}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set the Spaces secret access key}"
+          : "${DIGITALOCEAN_TOKEN:?Set the DigitalOcean API token}"
+          : "${TF_VAR_kubernetes_version:?Set DOKS_VERSION}"
+          tofu init -input=false -lockfile=readonly -backend-config="bucket=$SPACES_STATE_BUCKET"
+
+          if [[ "$OPERATION" == bootstrap-flux || "$OPERATION" == configure-registry ]]; then
+            cluster_id="$(tofu output -raw cluster_id)"
+            printf 'cluster_id=%s\n' "$cluster_id" >> "$GITHUB_OUTPUT"
+            printf 'kubectl_version=v%s\n' "${TF_VAR_kubernetes_version%%-do.*}" >> "$GITHUB_OUTPUT"
+          else
+            tofu plan -input=false -lock-timeout=5m -out=production.tfplan
+            if [[ "$OPERATION" == apply ]]; then
+              tofu apply -input=false -lock-timeout=5m production.tfplan
+            fi
+          fi
+
+      - name: Install doctl
+        if: inputs.operation == 'bootstrap-flux' || inputs.operation == 'configure-registry'
+        uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+
+      - name: Install kubectl
+        if: inputs.operation == 'bootstrap-flux' || inputs.operation == 'configure-registry'
+        uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with:
+          version: ${{ steps.tofu.outputs.kubectl_version }}
+
+      - name: Bootstrap Flux
+        if: inputs.operation == 'bootstrap-flux'
+        working-directory: clusters/production/flux-system
+        env:
+          CLUSTER_ID: ${{ steps.tofu.outputs.cluster_id }}
+          FLUX_DEPLOY_KEY: ${{ secrets.FLUX_DEPLOY_KEY }}
+        run: |
+          : "${FLUX_DEPLOY_KEY:?Set the private Flux deploy key}"
+          doctl kubernetes cluster kubeconfig save "$CLUSTER_ID" --expiry-seconds 1800
+          kubectl apply --server-side --field-manager=kustomize-controller -f gotk-components.yaml
+          kubectl wait --for=condition=Established --timeout=2m \
+            crd/gitrepositories.source.toolkit.fluxcd.io \
+            crd/kustomizations.kustomize.toolkit.fluxcd.io
+
+          printf '%s\n' "$FLUX_DEPLOY_KEY" | tr -d '\r' | \
+            kubectl create secret generic flux-system -n flux-system \
+              --from-file=identity=/dev/stdin --from-file=known_hosts=github-known-hosts \
+              --dry-run=client -o yaml | \
+            kubectl apply --server-side --field-manager=flux-bootstrap -f -
+
+          kubectl apply --server-side --field-manager=kustomize-controller -f gotk-sync.yaml
+          kubectl wait -n flux-system --for=condition=Ready --timeout=5m \
+            gitrepository/flux-system kustomization/flux-system
+          kubectl wait -n flux-system --for=condition=Ready --timeout=5m kustomization/infrastructure
+
+      - name: Configure private image pulls
+        if: inputs.operation == 'configure-registry'
+        env:
+          CLUSTER_ID: ${{ steps.tofu.outputs.cluster_id }}
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          : "${GHCR_USERNAME:?Set the GitHub username for the pull token}"
+          : "${GHCR_PULL_TOKEN:?Set the read-only GHCR token}"
+          doctl kubernetes cluster kubeconfig save "$CLUSTER_ID" --expiry-seconds 600
+          for namespace in website hobby-apps; do
+            jq -cn '{auths: {"ghcr.io": {auth: ((env.GHCR_USERNAME + ":" + env.GHCR_PULL_TOKEN) | @base64)}}}' |
+              kubectl create secret generic ghcr-pull --namespace "$namespace" \
+                --type=kubernetes.io/dockerconfigjson \
+                --from-file=.dockerconfigjson=/dev/stdin --dry-run=client -o yaml |
+              kubectl apply --server-side --field-manager=ghcr-bootstrap -f -
+          done

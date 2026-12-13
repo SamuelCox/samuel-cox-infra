@@ -9,9 +9,9 @@ alerts:
 static_sites:
   - name: website
     github:
-      repo: SamuelCox/samuel-cox-website
+      repo: SamuelCox/samuel-cox-website-deploy
       branch: main
       deploy_on_push: true
-    dockerfile_path: Dockerfile
-    output_dir: /usr/share/nginx/html
+    environment_slug: html
+    output_dir: /public
     index_document: index.html

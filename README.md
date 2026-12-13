@@ -14,7 +14,7 @@ Kubernetes cluster, a load balancer, or a Spaces state bucket.
 ## Initial website setup
 
 1. In DigitalOcean App Platform, connect GitHub and grant the integration
-   access to the private `SamuelCox/samuel-cox-website` repository. Use the
+   access to the private `SamuelCox/samuel-cox-website-deploy` repository. Use the
    DigitalOcean account that will authorize the deploy token.
 2. In this infrastructure repository, create a GitHub Actions environment
    named `website`. Add a DigitalOcean API token as its
@@ -34,10 +34,16 @@ Kubernetes cluster, a load balancer, or a Spaces state bucket.
    Wait for App Platform to report the domain active, then verify
    `https://samuelcox.london`. See [App Platform domain setup](https://docs.digitalocean.com/products/app-platform/how-to/manage-domains/).
 
-App Platform rebuilds whenever the website repository's `main` advances.
-It uses that repository's Dockerfile to build the site and publishes the
-static output directory. Roll back by reverting the relevant change in the
-website or infrastructure repository.
+The website repository's **Verify main** workflow publishes the verified
+`dist/` files into `public/` on the deployment repository's `main` branch.
+App Platform auto-deploys that branch. The generated repository uses SHA-1
+because [App Platform cannot read SHA-256 Git repositories](https://docs.digitalocean.com/products/app-platform/details/limits/#repository-service-limits).
+The website repository remains the source for site changes. Roll back by
+reverting the relevant change in the website or infrastructure repository.
+
+The website workflow uses its `STATIC_DEPLOY_KEY` Actions secret to push to
+the generated repository. The matching write-enabled deploy key has access
+only to that repository. DigitalOcean reads it through its GitHub integration.
 
 A static-only app is eligible for a **$0 monthly base price** under
 DigitalOcean's free tier, which includes **1 GiB** of outbound transfer per

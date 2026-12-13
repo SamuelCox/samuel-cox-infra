@@ -38,6 +38,9 @@ The website repository's **Verify main** workflow publishes the verified
 `dist/` files into `public/` on the deployment repository's `main` branch.
 App Platform auto-deploys that branch. The generated repository uses SHA-1
 because [App Platform cannot read SHA-256 Git repositories](https://docs.digitalocean.com/products/app-platform/details/limits/#repository-service-limits).
+If using the DigitalOcean wizard, select the deployment repository's `main`
+branch and enter `public` in **Source directories** so it detects
+`public/index.html` as a Static Site.
 The website repository remains the source for site changes. Roll back by
 reverting the relevant change in the website or infrastructure repository.
 

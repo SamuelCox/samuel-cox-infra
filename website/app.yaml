@@ -13,5 +13,5 @@ static_sites:
       branch: main
       deploy_on_push: true
     environment_slug: html
-    output_dir: /public
+    source_dir: public
     index_document: index.html

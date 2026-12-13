@@ -1,0 +1,71 @@
+name: Deploy static website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/app.yaml
+      - .github/workflows/deploy-website.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: static-website
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.STATIC_WEBSITE_APP_ID != '')
+    uses: ./.github/workflows/checks.yaml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: website
+    env:
+      APP_ID: ${{ vars.STATIC_WEBSITE_APP_ID }}
+      APP_SPEC: website/app.yaml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check deployment revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            echo "Run this workflow again from the current main revision."
+            exit 1
+          fi
+
+      - uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_APP_TOKEN }}
+
+      - name: Apply static site specification
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          doctl apps spec validate "$APP_SPEC"
+          if [[ -n "$APP_ID" ]]; then
+            name="$(doctl apps get "$APP_ID" --format Spec.Name --no-header)"
+            if [[ "$name" != samuel-cox-website ]]; then
+              echo "STATIC_WEBSITE_APP_ID must point to the samuel-cox-website app."
+              exit 1
+            fi
+            doctl apps update "$APP_ID" --spec "$APP_SPEC" --wait --format ID,DefaultIngress
+          elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            apps="$(doctl apps list --format Spec.Name --no-header)"
+            if grep -Fxq 'samuel-cox-website' <<< "$apps"; then
+              echo "The website app already exists. Set STATIC_WEBSITE_APP_ID and rerun."
+              exit 1
+            fi
+            doctl apps create --spec "$APP_SPEC" --wait --format ID,DefaultIngress
+          fi

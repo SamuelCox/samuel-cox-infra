@@ -1,0 +1,17 @@
+name: samuel-cox-website
+region: lon
+domains:
+  - domain: samuelcox.london
+    type: PRIMARY
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+static_sites:
+  - name: website
+    github:
+      repo: SamuelCox/samuel-cox-website
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    output_dir: /usr/share/nginx/html
+    index_document: index.html

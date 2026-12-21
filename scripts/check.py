@@ -3,7 +3,10 @@
 import argparse
 import subprocess
 
-TOFU_ROOT = "-chdir=tofu/digitalocean/production"
+TOFU_ROOTS = (
+    "-chdir=tofu/digitalocean/production",
+    "-chdir=tofu/digitalocean/opensearch",
+)
 KUSTOMIZE_PATHS = ("clusters/production", "infrastructure/production", "apps/production")
 
 
@@ -22,8 +25,9 @@ def main():
 
     if args.check == "tofu":
         run("tofu", "fmt", "-check", "-recursive", "tofu")
-        run("tofu", TOFU_ROOT, "init", "-backend=false", "-input=false", "-lockfile=readonly")
-        run("tofu", TOFU_ROOT, "validate")
+        for root in TOFU_ROOTS:
+            run("tofu", root, "init", "-backend=false", "-input=false", "-lockfile=readonly")
+            run("tofu", root, "validate")
     else:
         for path in KUSTOMIZE_PATHS:
             run("kubectl", "kustomize", path, quiet=True)

@@ -1,0 +1,64 @@
+name: Deploy managed OpenSearch
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: OpenTofu operation
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-opensearch
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yaml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    defaults:
+      run:
+        shell: bash
+        working-directory: tofu/digitalocean/opensearch
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+
+      - name: Plan or apply managed OpenSearch
+        env:
+          OPERATION: ${{ inputs.operation }}
+          TF_IN_AUTOMATION: "true"
+          SPACES_STATE_BUCKET: ${{ vars.SPACES_STATE_BUCKET }}
+          TF_VAR_trusted_ipv4: ${{ vars.OPENSEARCH_TRUSTED_IPV4 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+          DIGITALOCEAN_TOKEN: ${{ secrets.OPENSEARCH_DIGITALOCEAN_TOKEN }}
+        run: |
+          : "${SPACES_STATE_BUCKET:?Set SPACES_STATE_BUCKET}"
+          : "${TF_VAR_trusted_ipv4:?Set OPENSEARCH_TRUSTED_IPV4 to a JSON array of IPv4 addresses}"
+          : "${AWS_ACCESS_KEY_ID:?Set SPACES_ACCESS_KEY_ID}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set SPACES_SECRET_ACCESS_KEY}"
+          : "${DIGITALOCEAN_TOKEN:?Set OPENSEARCH_DIGITALOCEAN_TOKEN}"
+          tofu init -input=false -lockfile=readonly -backend-config="bucket=$SPACES_STATE_BUCKET"
+          tofu plan -input=false -lock-timeout=5m -out=opensearch.tfplan
+          if [[ "$OPERATION" == apply ]]; then
+            tofu apply -input=false -lock-timeout=5m opensearch.tfplan
+          fi

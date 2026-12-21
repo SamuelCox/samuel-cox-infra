@@ -33,13 +33,15 @@ separate charge. Keep OpenSearch private and size it separately.
 
 1. Create a private **Standard Spaces** bucket in London (`lon1`) in the
    DigitalOcean control panel. Use a dedicated bucket with restricted file
-   listing and [enable versioning](https://docs.digitalocean.com/products/spaces/how-to/enable-versioning/)
+   listing and [enable versioning through the Spaces API](opensearch.md#enable-state-bucket-versioning)
    so you can recover a previous state. Create the bucket separately from the
    cluster because OpenTofu needs the backend before it can plan the cluster.
 2. Create a [limited Spaces access key](https://docs.digitalocean.com/products/spaces/how-to/manage-access/)
    with **Read/Write/Delete** access to that bucket only. OpenTofu writes state
    at `doks/production.tfstate` and creates and removes the adjacent lock
-   object when it needs exclusive access.
+   object when it needs exclusive access. Add `SPACES_ACCESS_KEY_ID` and
+   `SPACES_SECRET_ACCESS_KEY` as repository Actions secrets. You can reuse
+   these secrets if you already set them up for managed OpenSearch.
 3. Create a GitHub Actions environment named `production`. Add these
    environment variables and secrets. You can restrict the environment to
    `main` and require approval if your GitHub plan supports it.
@@ -51,8 +53,6 @@ separate charge. Keep OpenSearch private and size it separately.
 
 | Environment secret | Value |
 | --- | --- |
-| `SPACES_ACCESS_KEY_ID` | ID of the dedicated Spaces access key |
-| `SPACES_SECRET_ACCESS_KEY` | Secret for that Spaces access key |
 | `DIGITALOCEAN_TOKEN` | DigitalOcean API token with access to manage the cluster and retrieve its kubeconfig |
 | `FLUX_DEPLOY_KEY` | Private half of a dedicated, unencrypted SSH deploy key |
 

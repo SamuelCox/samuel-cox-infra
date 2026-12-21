@@ -9,7 +9,8 @@ Kubernetes cluster, a load balancer, or a Spaces state bucket.
 | --- | --- |
 | [website/app.yaml](website/app.yaml) | App Platform release configuration for the public site |
 | [Deploy static website](.github/workflows/deploy-website.yaml) | Applies the checked website spec from `main` |
-| [Kubernetes setup](docs/kubernetes.md) | Optional private homelab or managed DOKS setup for apps and OpenSearch |
+| [Managed OpenSearch](docs/opensearch.md) | State backend setup, deployment, access, and monthly cost |
+| [Kubernetes setup](docs/kubernetes.md) | Optional private homelab or managed DOKS setup |
 
 ## Initial website setup
 

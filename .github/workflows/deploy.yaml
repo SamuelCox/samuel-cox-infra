@@ -37,7 +37,6 @@ jobs:
         working-directory: tofu/digitalocean/production
     env:
       TF_IN_AUTOMATION: "true"
-      SPACES_STATE_BUCKET: ${{ vars.SPACES_STATE_BUCKET }}
       TF_VAR_kubernetes_version: ${{ vars.DOKS_VERSION }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -64,6 +63,7 @@ jobs:
         id: tofu
         env:
           OPERATION: ${{ inputs.operation }}
+          SPACES_STATE_BUCKET: ${{ secrets.SPACES_STATE_BUCKET }}
           AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
           DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}

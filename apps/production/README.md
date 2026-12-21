@@ -1,12 +1,12 @@
 # Production applications
 
-Put the website and each hobby app in its own subdirectory with a
+Put each Kubernetes app in its own subdirectory with a
 `kustomization.yaml`. Set the namespace to `website` or `hobby-apps` in that
 file. Add the subdirectory under `resources` in this directory's
 `kustomization.yaml`.
 
-The website's public hostname is `samuelcox.london`. Use that hostname in
-its public route and TLS configuration.
+The public website at `samuelcox.london` is deployed separately on
+DigitalOcean App Platform.
 
 Pin application images to immutable digests. For the first deployment,
 remove `spec.suspend` from `clusters/production/apps.yaml` in the same
@@ -20,9 +20,9 @@ See the [Flux SOPS guide](https://fluxcd.io/flux/guides/mozilla-sops/).
 
 ## Publish an app image
 
-In this infra repo's **Settings → Actions → General → Access**, allow
-workflows from your other private repositories to use the shared workflow.
-In each private app repo under the same owner, put a `Dockerfile` in the
+While this repository is private, grant app repositories access to the
+shared workflow in **Settings → Actions → General → Access**. In each
+app repository, put a `Dockerfile` in the
 root and add a job like this to its push-to-`main` workflow. Make the
 publish job depend on the app's test jobs. Replace `CHECKED_COMMIT_SHA`
 with a validated commit of this infra repo.
@@ -39,8 +39,6 @@ jobs:
 The workflow uses the app repository's `GITHUB_TOKEN` and publishes
 `ghcr.io/samuelcox/<app-repository>` with a commit SHA tag. It reports the
 immutable image reference in its run summary and as the `image` output.
-Public app repos can publish from their own workflow using the same
-registry and token permissions.
 
 ## Pull private images in Kubernetes
 

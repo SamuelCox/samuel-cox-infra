@@ -31,14 +31,17 @@ updates and backups. A single node can experience downtime.
    `production`. Restrict deployments to `main` if your GitHub plan supports it.
    Add the following environment variables and secrets.
 
-| Environment variable | Value |
-| --- | --- |
-| `SPACES_STATE_BUCKET` | Existing private Spaces bucket name |
-| `OPENSEARCH_TRUSTED_IPV4` | JSON array of public IPv4 addresses for the clients that will connect. Use your actual outbound addresses in a value such as `["203.0.113.10"]`. |
-
 | Environment secret | Value |
 | --- | --- |
+| `SPACES_STATE_BUCKET` | Existing private Spaces bucket name |
+| `OPENSEARCH_TRUSTED_IPV4` | JSON array of public IPv4 addresses for the clients that will connect. Use the clients' outbound addresses in a value such as `["203.0.113.10"]`. |
 | `OPENSEARCH_DIGITALOCEAN_TOKEN` | DigitalOcean API token with permissions to create, read, update, and delete managed database resources |
+
+GitHub Actions masks the bucket name and each trusted address in the
+deployment log. If an existing setup stores these values as environment
+variables, copy them to environment secrets before switching to these
+workflows. Remove the old variables after the updated workflows are on
+`main`.
 
 ### Enable state bucket versioning
 

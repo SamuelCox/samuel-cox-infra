@@ -48,17 +48,17 @@ separate charge. Keep OpenSearch private and size it separately.
 
 | Environment variable | Value |
 | --- | --- |
-| `SPACES_STATE_BUCKET` | Name of the existing Spaces bucket in `lon1` |
 | `DOKS_VERSION` | Supported DOKS version slug, including the `-do.N` suffix |
 
 | Environment secret | Value |
 | --- | --- |
+| `SPACES_STATE_BUCKET` | Name of the existing Spaces bucket in `lon1` |
 | `DIGITALOCEAN_TOKEN` | DigitalOcean API token with access to manage the cluster and retrieve its kubeconfig |
 | `FLUX_DEPLOY_KEY` | Private half of a dedicated, unencrypted SSH deploy key |
 
 Register the matching public key under **Settings → Deploy keys** and leave
 write access disabled. The workflow installs the private key as a
-Kubernetes Secret, and Flux uses it to read this private repo. See
+Kubernetes Secret, and Flux uses it for read-only access to this repository. See
 [GitHub deploy keys](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys).
 
 ## First deployment

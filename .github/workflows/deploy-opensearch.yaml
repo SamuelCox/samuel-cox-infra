@@ -46,8 +46,8 @@ jobs:
         env:
           OPERATION: ${{ inputs.operation }}
           TF_IN_AUTOMATION: "true"
-          SPACES_STATE_BUCKET: ${{ vars.SPACES_STATE_BUCKET }}
-          TF_VAR_trusted_ipv4: ${{ vars.OPENSEARCH_TRUSTED_IPV4 }}
+          SPACES_STATE_BUCKET: ${{ secrets.SPACES_STATE_BUCKET }}
+          TF_VAR_trusted_ipv4: ${{ secrets.OPENSEARCH_TRUSTED_IPV4 }}
           AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
           DIGITALOCEAN_TOKEN: ${{ secrets.OPENSEARCH_DIGITALOCEAN_TOKEN }}
@@ -57,6 +57,22 @@ jobs:
           : "${AWS_ACCESS_KEY_ID:?Set SPACES_ACCESS_KEY_ID}"
           : "${AWS_SECRET_ACCESS_KEY:?Set SPACES_SECRET_ACCESS_KEY}"
           : "${DIGITALOCEAN_TOKEN:?Set OPENSEARCH_DIGITALOCEAN_TOKEN}"
+
+          # GitHub masks the JSON secret as a whole. OpenTofu prints each address separately.
+          if ! trusted_ips="$(jq -ber '
+            if type == "array" and length > 0 and
+              all(.[]; type == "string" and test("\\A[0-9]{1,3}(\\.[0-9]{1,3}){3}\\z"))
+            then .[]
+            else error("invalid IPv4 list")
+            end
+          ' <<< "$TF_VAR_trusted_ipv4" 2>/dev/null)"; then
+            echo 'Set OPENSEARCH_TRUSTED_IPV4 to a non-empty JSON array of IPv4 addresses.' >&2
+            exit 1
+          fi
+          while IFS= read -r ip; do
+            printf '::add-mask::%s\n' "$ip"
+          done <<< "$trusted_ips"
+
           tofu init -input=false -lockfile=readonly -backend-config="bucket=$SPACES_STATE_BUCKET"
           tofu plan -input=false -lock-timeout=5m -out=opensearch.tfplan
           if [[ "$OPERATION" == apply ]]; then

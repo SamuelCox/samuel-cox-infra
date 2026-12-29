@@ -4,6 +4,7 @@ import argparse
 import subprocess
 
 TOFU_ROOTS = (
+    "-chdir=tofu/digitalocean/blog",
     "-chdir=tofu/digitalocean/production",
     "-chdir=tofu/digitalocean/opensearch",
     "-chdir=tofu/digitalocean/website",

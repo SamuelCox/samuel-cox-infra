@@ -1,0 +1,78 @@
+name: Deploy blog Droplet
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: OpenTofu operation
+        required: true
+        type: choice
+        options:
+          - plan
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-blog
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yaml
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    defaults:
+      run:
+        shell: bash
+        working-directory: tofu/digitalocean/blog
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+
+      - name: Plan or apply the private blog host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          TF_IN_AUTOMATION: "true"
+          TF_VAR_vpc_uuid: ${{ vars.WEBSITE_VPC_UUID }}
+          TF_VAR_admin_ssh_key: ${{ vars.WEBSITE_ADMIN_SSH_KEY }}
+          TF_VAR_admin_ipv4: ${{ vars.WEBSITE_ADMIN_IPV4 }}
+          SPACES_STATE_BUCKET: ${{ secrets.SPACES_STATE_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+          DIGITALOCEAN_TOKEN: ${{ secrets.BLOG_DIGITALOCEAN_TOKEN }}
+        run: |
+          : "${TF_VAR_vpc_uuid:?Set WEBSITE_VPC_UUID}"
+          : "${TF_VAR_admin_ssh_key:?Set WEBSITE_ADMIN_SSH_KEY}"
+          : "${TF_VAR_admin_ipv4:?Set WEBSITE_ADMIN_IPV4}"
+          : "${SPACES_STATE_BUCKET:?Set SPACES_STATE_BUCKET}"
+          : "${AWS_ACCESS_KEY_ID:?Set SPACES_ACCESS_KEY_ID}"
+          : "${AWS_SECRET_ACCESS_KEY:?Set SPACES_SECRET_ACCESS_KEY}"
+          : "${DIGITALOCEAN_TOKEN:?Set BLOG_DIGITALOCEAN_TOKEN}"
+
+          tofu -chdir=../website init -input=false -lockfile=readonly -backend-config="bucket=$SPACES_STATE_BUCKET"
+          TF_VAR_website_private_ipv4="$(tofu -chdir=../website output -raw website_private_ipv4)"
+          export TF_VAR_website_private_ipv4
+          tofu init -input=false -lockfile=readonly -backend-config="bucket=$SPACES_STATE_BUCKET"
+          tofu plan -input=false -lock-timeout=5m -out=blog.tfplan
+          if [[ "$OPERATION" == apply ]]; then
+            main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            if [[ "$main" != "$GITHUB_SHA" ]]; then
+              echo "Run this workflow again from the current main revision." >&2
+              exit 1
+            fi
+            tofu apply -input=false -lock-timeout=5m blog.tfplan
+          fi

@@ -1,13 +1,14 @@
 # samuel-cox-infra
 
 Infrastructure for Samuel Cox's [personal website](https://samuelcox.london)
-and optional Kubernetes and OpenSearch deployments on DigitalOcean.
+and private blog on DigitalOcean, with optional Kubernetes.
 
 ## What this repo manages
 
 | Component | Configuration |
 | --- | --- |
 | Website | [London Droplet stack](tofu/digitalocean/website) |
+| Blog | [Private blog Droplet](tofu/digitalocean/blog) |
 | Kubernetes | [DigitalOcean Kubernetes stack](tofu/digitalocean/production) and [Flux entry point](clusters/production) |
 | OpenSearch | [Managed OpenSearch stack](tofu/digitalocean/opensearch) |
 
@@ -37,6 +38,7 @@ deployment repository receives a new build.
 
 ## Deployment guides
 
+- [Deploy the private blog and publish posts](docs/blog.md)
 - [Kubernetes setup and Flux bootstrap](docs/kubernetes.md)
 - [Website cutover and private blog access](docs/website.md)
 - [Publishing and deploying container images](apps/production/README.md)

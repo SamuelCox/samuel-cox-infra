@@ -2,7 +2,7 @@
 
 OpenTofu defines a single-node managed OpenSearch 3.6 cluster in London
 (`lon1`). GitHub Actions runs plans and applies from `main`. This stack
-uses its own state and deploys independently of the website and Kubernetes.
+uses its own state and trusts only the private IP from the [blog Droplet stack](blog.md).
 
 ## Monthly cost
 
@@ -34,14 +34,12 @@ updates and backups. A single node can experience downtime.
 | Environment secret | Value |
 | --- | --- |
 | `SPACES_STATE_BUCKET` | Existing private Spaces bucket name |
-| `OPENSEARCH_TRUSTED_IPV4` | JSON array of public IPv4 addresses for the clients that will connect. Use the clients' outbound addresses in a value such as `["203.0.113.10"]`. |
 | `OPENSEARCH_DIGITALOCEAN_TOKEN` | DigitalOcean API token with permissions to create, read, update, and delete managed database resources |
 
-GitHub Actions masks the bucket name and each trusted address in the
-deployment log. If an existing setup stores these values as environment
-variables, copy them to environment secrets before switching to these
-workflows. Remove the old variables after the updated workflows are on
-`main`.
+The workflow reads the blog host address from the private Spaces state.
+Remove the old public trusted-address secret once the firewall change has
+been verified. Check the VPC UUID against the existing database before
+applying. Stop on any replacement or unexpected migration.
 
 ### Enable state bucket versioning
 
@@ -63,27 +61,17 @@ aws --profile spaces-admin --endpoint-url https://lon1.digitaloceanspaces.com s3
 
 Check that the response reports `"Status": "Enabled"`.
 
-## First deployment
+## Deployment and access
 
-1. Once the changes are on `main`, open **Actions → Deploy managed OpenSearch
-   → Run workflow** and select `plan` on `main`. Expect one managed database
-   cluster and one trusted-sources firewall resource.
-2. Run the workflow again with `apply`. It reruns the repository checks and
-   applies a fresh plan. Review the run for both resources to complete.
-3. In DigitalOcean, open **Databases → opensearch-production**. Copy the
-   public hostname and port, download the CA certificate, and retrieve the
-   generated `doadmin` password from Connection Details. From a trusted
-   address, verify the TLS connection. Curl will prompt for the password.
+Follow the [blog deployment sequence](blog.md) for the first apply, index
+setup, credentials and verification. The only trusted source is the private
+IPv4 of the blog host. Both the website and author go through the API.
+Never install the cluster administrator password on either Droplet.
 
-   ```sh
-   curl --fail --show-error --silent --cacert ./ca-certificate.crt \
-     --user doadmin 'https://HOST:PORT/_cluster/health'
-   ```
-
-   Check that `number_of_nodes` is `1` and the status is green or yellow.
-   Replica shards can remain unassigned on a single node.
-
-For sizing changes, update OpenTofu in Git and run `plan` before `apply`.
-If a client's outbound IP changes, update `OPENSEARCH_TRUSTED_IPV4` and apply
-again. Source rules are managed by OpenTofu, so use this workflow for changes
-to trusted addresses.
+The blog reader has read access to the alias and concrete index. The
+publisher needs alias checks and document writes. Managed OpenSearch grants
+readwrite at index scope, which also permits other mutations if the publisher
+process is compromised. The private gateway restricts it to POST and the
+service uses create semantics. An optional initializer has index admin
+only during initial setup. The two normal accounts have no admin grant.
+Reapply the firewall after a blog host address change.

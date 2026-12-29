@@ -28,3 +28,10 @@ jobs:
       - run: python -m pip install pre-commit==4.5.1
       - run: pre-commit run --all-files --show-diff-on-failure
       - run: pre-commit run gitleaks-history --hook-stage manual --all-files
+      - name: Test private blog routing and host firewall
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx nftables
+          sudo systemctl stop nginx
+          sed 's/DATABASE_IP/10.0.0.10/g' blog/filter.nft | sudo nft --check --file -
+          PATH="/usr/sbin:$PATH" python scripts/test-blog.py

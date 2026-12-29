@@ -44,26 +44,9 @@ Spaces state at `website/production.tfstate`.
 
 ## Connect the private blog origin
 
-Deploy blog-service with a private HTTPS listener in the same VPC. In DOKS,
-manage the workload and private ingress through Flux. An
-[internal DigitalOcean load balancer](https://docs.digitalocean.com/products/kubernetes/how-to/configure-load-balancers/)
-can forward TLS to an ingress that requires client certificates. Allow inbound
-443 from the Droplet's `website_private_ipv4` at the private edge. Require a
-dedicated client certificate for this proxy, and use an origin certificate whose
-SAN matches the upstream name configured in Caddy.
-
-Install the origin CA and client certificate under `/etc/caddy`, with the client
-key readable by the `caddy` service only (for example `root:caddy`, mode
-`0640`). Keep the key outside Git and OpenTofu. Take
-[`blog-private.caddy.example`](../tofu/digitalocean/website/files/blog-private.caddy.example),
-substitute the private IP and certificate name, and install it as
-`/etc/caddy-blog-upstream.caddy`. Validate and reload Caddy as above.
-
-From the Droplet, confirm the private origin rejects clients that lack the
-client certificate. Through the public site, confirm the list and search return
-200 and a known post returns 200 with its HTML. Confirm public POST and PUT
-requests and `/health/ready` return 404. The public site supports reading.
-Publishing and editing still use the service's authorized private entry point.
+Follow [the dedicated blog Droplet guide](blog.md). Caddy forwards only
+list, get and search requests over mutual TLS. Keep the public write paths
+closed. The author uses a separate certificate and a restricted SSH tunnel.
 
 ## Cut over and roll back
 
@@ -78,7 +61,4 @@ Publishing and editing still use the service's authorized private entry point.
 The Basic Droplet is [US$6 per month](https://www.digitalocean.com/pricing/droplets).
 The [Cloud Firewall](https://docs.digitalocean.com/products/networking/firewalls/details/)
 and [assigned Reserved IP](https://docs.digitalocean.com/products/networking/reserved-ips/details/pricing/)
-have no additional recurring charge. An additional single-node internal
-[regional HTTP load balancer](https://docs.digitalocean.com/products/networking/load-balancers/details/pricing/)
-would bring the incremental total to US$18 per month. The estimate excludes
-taxes, transfer overages, backups and blog-service infrastructure.
+have no additional recurring charge. The separate blog Droplet adds US$6 per month before taxes and overages.

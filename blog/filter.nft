@@ -1,0 +1,20 @@
+# Installed atomically before the service containers start, including on reboot.
+add table inet blog
+flush table inet blog
+table inet blog {
+    chain output {
+        type filter hook output priority -10; policy accept;
+        tcp dport 25060 reject
+    }
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "blog0" ip saddr { 172.30.90.2, 172.30.90.3, 172.30.90.4 } ip daddr DATABASE_IP tcp dport 25060 accept
+        iifname "blog0" drop
+        tcp dport 25060 reject
+        oifname "blog0" ct state != established drop
+    }
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "blog0" ct state != established drop
+    }
+}

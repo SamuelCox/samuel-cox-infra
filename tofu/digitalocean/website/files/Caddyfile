@@ -1,0 +1,26 @@
+samuelcox.london {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory
+	}
+	encode zstd gzip
+
+	@blog_read {
+		method GET
+		path_regexp ^/api/v1/blogs(/(search|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))?$
+	}
+	handle @blog_read {
+		import /etc/caddy-blog-upstream.caddy
+	}
+
+	@api path /api /api/*
+	handle @api {
+		respond 404
+	}
+
+	handle {
+		root * /srv/website/current
+		@page path / /about /about/ /blog /blog/
+		rewrite @page /index.html
+		file_server
+	}
+}

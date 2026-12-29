@@ -5,8 +5,8 @@ Put each Kubernetes app in its own subdirectory with a
 file. Add the subdirectory under `resources` in this directory's
 `kustomization.yaml`.
 
-The public website at `samuelcox.london` is deployed separately on
-DigitalOcean App Platform.
+The public website at `samuelcox.london` is deployed separately on a
+[DigitalOcean Droplet](../../docs/website.md).
 
 Pin application images to immutable digests. For the first deployment,
 remove `spec.suspend` from `clusters/production/apps.yaml` in the same

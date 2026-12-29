@@ -1,6 +1,6 @@
 # Optional Kubernetes environments
 
-The public website has its own App Platform deployment. Start with a private
+The public website has its own [Droplet deployment](website.md). Start with a private
 homelab for apps and OpenSearch if you have a suitable host. Use DigitalOcean
 Kubernetes if you need a managed cluster later.
 

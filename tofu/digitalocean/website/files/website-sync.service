@@ -1,0 +1,18 @@
+[Unit]
+Description=Publish the verified static website build
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=website-publisher
+Group=website-publisher
+ExecStart=/usr/local/bin/website-sync
+TimeoutStartSec=90
+Environment=TMPDIR=/srv/website
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/website
+ProtectHome=read-only
+PrivateTmp=yes

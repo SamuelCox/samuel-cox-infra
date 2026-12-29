@@ -6,6 +6,7 @@ import subprocess
 TOFU_ROOTS = (
     "-chdir=tofu/digitalocean/production",
     "-chdir=tofu/digitalocean/opensearch",
+    "-chdir=tofu/digitalocean/website",
 )
 KUSTOMIZE_PATHS = ("clusters/production", "infrastructure/production", "apps/production")
 

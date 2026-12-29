@@ -7,13 +7,13 @@ and optional Kubernetes and OpenSearch deployments on DigitalOcean.
 
 | Component | Configuration |
 | --- | --- |
-| Website | [DigitalOcean App Platform spec](website/app.yaml) |
+| Website | [London Droplet stack](tofu/digitalocean/website) |
 | Kubernetes | [DigitalOcean Kubernetes stack](tofu/digitalocean/production) and [Flux entry point](clusters/production) |
 | OpenSearch | [Managed OpenSearch stack](tofu/digitalocean/opensearch) |
 
-App Platform serves the website as static files over its CDN and manages HTTPS.
-The site is built in a separate repository. Its CI publishes the build output
-to a deployment repository that App Platform watches.
+Caddy serves the static website over HTTPS. The website's existing CI publishes
+verified builds to the private deployment repository, which the Droplet polls
+with a read-only deploy key.
 
 OpenTofu defines the Kubernetes cluster and a separate single-node OpenSearch
 instance. Both stacks use private DigitalOcean Spaces for remote state and
@@ -31,13 +31,14 @@ moves the `production` tag to the validated commit. Flux watches that tag and
 applies the Kubernetes manifests. To roll back a Kubernetes change, revert it on `main`
 and let the workflow promote the revert.
 
-The [website workflow](.github/workflows/deploy-website.yaml) applies changes
-to the App Platform spec. Website content deploys independently when the
+The [website workflow](.github/workflows/deploy-website.yaml) plans and applies
+the Droplet stack on demand. Website content deploys independently when the
 deployment repository receives a new build.
 
 ## Deployment guides
 
 - [Kubernetes setup and Flux bootstrap](docs/kubernetes.md)
+- [Website cutover and private blog access](docs/website.md)
 - [Publishing and deploying container images](apps/production/README.md)
 - [OpenSearch setup and access](docs/opensearch.md)
 

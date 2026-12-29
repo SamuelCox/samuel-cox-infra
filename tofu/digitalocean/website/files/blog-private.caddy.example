@@ -1,0 +1,10 @@
+reverse_proxy https://10.0.0.10:443 {
+	header_up Host blog-origin.example.com
+	header_up -Authorization
+	header_up -Cookie
+	transport http {
+		tls_server_name blog-origin.example.com
+		tls_trusted_ca_certs /etc/caddy/blog-ca.pem
+		tls_client_auth /etc/caddy/blog-client.pem /etc/caddy/blog-client.key
+	}
+}

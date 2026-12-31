@@ -38,8 +38,12 @@ brief interruptions during releases.
    host run `cloud-init status --wait` and
    `age-keygen -y /etc/blog/identity`. Save only the age public recipient
    as production secret `BLOG_RECIPIENT`. The private identity stays on
-   the host. Configure `GHCR_USERNAME` and secret `GHCR_PULL_TOKEN`
-   for a dedicated account with only read:packages for blog-service.
+   the host. In the blog-service package settings, grant
+   SamuelCox/samuel-cox-infra Read under Manage Actions access. The plan
+   checks the pinned image with the job token. During configure-blog the
+   runner encrypts the image and records its Docker image ID in the encrypted
+   configuration. The host loads that ID offline. No registry token leaves
+   the runner. Allow disk space for both the archive and unpacked image.
 4. From this repo on the author's Windows PC, use PowerShell 7.4+, a TPM,
    Python 3.13+, OpenSSL 3 and authenticated GitHub CLI. Run these commands
    in a private user profile. The TLS script refuses to overwrite existing keys.

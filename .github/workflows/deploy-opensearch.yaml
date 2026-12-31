@@ -31,6 +31,9 @@ jobs:
 
   deploy:
     needs: checks
+    permissions:
+      contents: read
+      packages: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production
@@ -89,9 +92,30 @@ jobs:
             tofu apply -input=false -lock-timeout=5m opensearch.tfplan
           fi
 
-      - name: Install age for host-only credential delivery
-        if: inputs.operation == 'configure-blog'
-        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Check the pinned package and encrypt the release image
+        if: inputs.operation != 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOG_RECIPIENT: ${{ secrets.BLOG_RECIPIENT }}
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          digest="$(cat "$GITHUB_WORKSPACE/blog/image.txt")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          image="ghcr.io/samuelcox/blog-service@$digest"
+          export DOCKER_CONFIG="$RUNNER_TEMP/blog-docker"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          docker pull --platform linux/amd64 "$image"
+          if [[ "$OPERATION" == configure-blog ]]; then
+            sudo apt-get update && sudo apt-get install -y age
+            id="$(docker image inspect --format '{{.Id}}' "$image")"
+            [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]]
+            docker save "$id" | age -r "$BLOG_RECIPIENT" -o "$RUNNER_TEMP/image.age"
+            echo "IMAGE_ID=$id" >> "$GITHUB_ENV"
+            echo "IMAGE_REF=$image" >> "$GITHUB_ENV"
+          fi
 
       - name: Encrypt scoped runtime credentials to the blog Droplet
         if: inputs.operation == 'configure-blog'
@@ -101,18 +125,14 @@ jobs:
           BLOG_TLS: ${{ secrets.BLOG_TLS }}
           BLOG_AUTHOR_PUBLIC_KEY: ${{ secrets.BLOG_AUTHOR_PUBLIC_KEY }}
           BLOG_RECIPIENT: ${{ secrets.BLOG_RECIPIENT }}
-          GHCR_USERNAME: ${{ vars.GHCR_USERNAME }}
-          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
           : "${BLOG_RECIPIENT:?Set BLOG_RECIPIENT to the blog host age public key}"
           : "${BLOG_TLS:?Set BLOG_TLS}"
           : "${BLOG_AUTHOR_PUBLIC_KEY:?Set BLOG_AUTHOR_PUBLIC_KEY}"
-          : "${GHCR_USERNAME:?Set GHCR_USERNAME}"
-          : "${GHCR_PULL_TOKEN:?Set GHCR_PULL_TOKEN}"
           tofu output -json blog_runtime |
             jq -ce 'if .users.initializer then .users |= {initializer} else . end |
               . + {tls: (env.BLOG_TLS | fromjson), author: env.BLOG_AUTHOR_PUBLIC_KEY,
-              username: env.GHCR_USERNAME, token: env.GHCR_PULL_TOKEN,
+              image: env.IMAGE_REF, image_id: env.IMAGE_ID,
               origin: env.TF_VAR_blog_private_ipv4, website: env.WEBSITE_PRIVATE_IP, revision: env.GITHUB_SHA}' |
             age -r "$BLOG_RECIPIENT" -o "$RUNNER_TEMP/blog.age"
 
@@ -120,6 +140,8 @@ jobs:
         if: inputs.operation == 'configure-blog'
         with:
           name: blog-runtime
-          path: ${{ runner.temp }}/blog.age
+          path: |
+            ${{ runner.temp }}/blog.age
+            ${{ runner.temp }}/image.age
           retention-days: 1
           if-no-files-found: error

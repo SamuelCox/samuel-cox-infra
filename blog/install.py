@@ -9,7 +9,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -36,12 +35,17 @@ def image_ref():
     return "ghcr.io/samuelcox/blog-service@" + digest
 
 
-def prepare_host(data, database, image):
-    with tempfile.TemporaryDirectory(dir="/run") as config:
-        docker = ["docker", "--config", config]
-        run(*docker, "login", "ghcr.io", "--username", data["username"],
-            "--password-stdin", input=data["token"])
-        run(*docker, "pull", image)
+def load_image(data):
+    image = data["image_id"]
+    if data["image"] != image_ref() or not re.fullmatch("sha256:[a-f0-9]{64}", image):
+        raise ValueError("Invalid release image")
+    loaded = run("docker", "load", "--input", "image.tar", capture_output=True)
+    if "Loaded image ID: " + image not in loaded.stdout.splitlines():
+        raise ValueError("Unexpected image in release archive")
+    return image
+
+
+def prepare_host(data, database):
     networks = run("docker", "network", "ls", "--format", "{{.Name}}", capture_output=True)
     if "blog" not in networks.stdout.splitlines():
         run("docker", "network", "create", "--subnet", "172.30.90.0/29",
@@ -107,7 +111,6 @@ def start(role, data, database, image):
 
 def main():
     os.umask(0o077)
-    image = image_ref()
     data = json.load(sys.stdin)
     if data["revision"] != sys.argv[1]:
         raise ValueError("Credentials and release revisions differ")
@@ -119,7 +122,8 @@ def main():
         raise ValueError("Expected separate database, website and blog hosts")
     if "initializer" in data["users"] and (ROOT / "publisher").exists():
         raise ValueError("Initializer is only for the first deployment")
-    prepare_host(data, database, image)
+    image = load_image(data)
+    prepare_host(data, database)
     if "initializer" in data["users"]:
         try:
             start("initializer", data, database, image)

@@ -38,8 +38,10 @@ def main():
         ssh = ["ssh", "-o", "StrictHostKeyChecking=yes", target]
         subprocess.run([*ssh, "install -d -m 0700 " + remote], check=True)
         subprocess.run(["scp", "-o", "StrictHostKeyChecking=yes", archive, Path(directory) / "blog.age",
-                        target + ":" + remote + "/"], check=True)
+                        Path(directory) / "image.age", target + ":" + remote + "/"], check=True)
         subprocess.run([*ssh, "cd " + remote + " && tar xf blog.tar && "
+                        "umask 077 && trap 'rm -f image.tar image.age blog.age' EXIT && "
+                        "age -d -i /etc/blog/identity -o image.tar image.age && "
                         "age -d -i /etc/blog/identity blog.age | python3 blog/install.py " + revision],
                        check=True)
 

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 BLOG = HERE.parent / "blog"
@@ -37,6 +38,17 @@ class BlogTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 install["private"](address)
         self.assertEqual(install["private"]("10.1.2.3"), "10.1.2.3")
+
+    def test_offline_image(self):
+        load = install["load_image"]
+        image = "sha256:" + "a" * 64
+        data = {"image": install["image_ref"](), "image_id": image}
+        with patch.dict(load.__globals__, run=lambda *args, **kw: subprocess.CompletedProcess(
+                args, 0, "Loaded image ID: " + image + "\n")):
+            self.assertEqual(load(data), image)
+            for bad in ({"image": "latest"}, {"image_id": "latest"}, {"image_id": "sha256:" + "b" * 64}):
+                with self.assertRaises(ValueError):
+                    load(data | bad)
 
     def test_origin(self):
         temp = tempfile.TemporaryDirectory()

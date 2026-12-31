@@ -1,0 +1,60 @@
+# Only disposable test material is mounted. No production secrets or state.
+x-app: &app
+  image: ${TEST_IMAGE:?}
+  pull_policy: never
+  volumes: ["./keys:/keys:ro"]
+
+x-env: &env
+  Auth__Issuer: urn:samuelcox:author
+  Auth__PublicKeyFile: /keys/signing.pem
+  OpenSearch__Endpoint: https://blog-origin:9443
+  OpenSearch__CaFile: /keys/servers.pem
+  OpenSearch__Username: test
+  OpenSearch__Password: disposable
+  Kestrel__Endpoints__Https__Url: https://+:8443
+
+services:
+  tests:
+    image: python@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    depends_on: [website]
+    volumes:
+      - ./keys:/keys:ro
+      - ./test.py:/test.py:ro
+    command: ["python", "/test.py", "--client"]
+  search:
+    image: opensearchproject/opensearch@sha256:b5dd1512af2a99748c942cfbbd7f32162623336b210667d0fc6333c6321f171d
+    environment:
+      discovery.type: single-node
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+  reader:
+    <<: *app
+    environment:
+      <<: *env
+      Auth__Audience: urn:samuelcox:blog:reader
+      Kestrel__Endpoints__Https__Certificate__Path: /keys/reader.crt
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /keys/reader.key
+  publisher:
+    <<: *app
+    environment:
+      <<: *env
+      Auth__Audience: urn:samuelcox:blog:publisher
+      Kestrel__Endpoints__Https__Certificate__Path: /keys/publisher.crt
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /keys/publisher.key
+  blog-origin:
+    image: nginx@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    depends_on: [reader, publisher, search]
+    volumes:
+      - ./keys:/etc/blog:ro
+      - ./origin.conf:/etc/nginx/conf.d/default.conf:ro
+  website:
+    image: caddy@sha256:25a0097607868fb05a89a5ab9fea2f2ea4cecdc89d887d7dcee8c778a21b9e1f
+    depends_on: [blog-origin]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./keys:/keys:ro
+      - ./upstream:/etc/caddy-blog-upstream.caddy:ro
+networks:
+  default:
+    internal: true

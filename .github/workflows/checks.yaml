@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   checks:
@@ -26,6 +27,18 @@ jobs:
         with:
           version: v1.35.0
       - run: python -m pip install pre-commit==4.5.1
+      - name: Pull the pinned blog image for end-to-end tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest="$(cat blog/image.txt)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          export DOCKER_CONFIG="$RUNNER_TEMP/test-docker"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "ghcr.io/samuelcox/blog-service@$digest"
       - run: pre-commit run --all-files --show-diff-on-failure
       - run: pre-commit run gitleaks-history --hook-stage manual --all-files
       - name: Test private blog routing and host firewall
@@ -35,3 +48,5 @@ jobs:
           sudo systemctl stop nginx
           sed 's/DATABASE_IP/10.0.0.10/g' blog/filter.nft | sudo nft --check --file -
           PATH="/usr/sbin:$PATH" python scripts/test-blog.py
+      - name: Exercise the public bandwidth ceiling in an isolated network namespace
+        run: sudo unshare --net bash scripts/test-egress.sh

@@ -1,0 +1,14 @@
+[Unit]
+Description=Bound DigitalOcean public transfer on eth0
+Wants=network-online.target
+After=network-online.target
+Before=caddy.service nginx.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/tc qdisc replace dev eth0 root handle 7: tbf rate 2500kbit burst 256kb latency 300ms
+ExecStop=/usr/sbin/tc qdisc del dev eth0 root handle 7:
+
+[Install]
+WantedBy=multi-user.target

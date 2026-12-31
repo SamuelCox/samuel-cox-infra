@@ -165,3 +165,51 @@ image updates, copy the container manifest digest from a successful
 blog-service main publish job into `blog/image.txt`, validate, commit and
 promote. Deliver a fresh configure run. Revert the digest on main and
 repeat for rollback. No Droplet recreation is needed for an image update.
+
+## Reproduce the production checks
+
+Install Docker with Compose v2, Python 3.13+, Git, OpenSSL 3 and the standard
+repository checks. Run `pre-commit install` and `pre-commit run blog-e2e --all-files`.
+On a developer machine, keep a clone of blog-service beside this checkout or
+set `BLOG_SOURCE` to its path. The hook builds from a Git archive of the pinned
+commit, ignoring the developer's working tree. Update SOURCE and the expected
+digest in scripts/blog-e2e.py together with blog/image.txt on release.
+Actions pulls the pinned GHCR image using its read-only job token.
+
+Each run creates an internal Docker network with no published ports, an empty
+OpenSearch node, TLS termination for its test endpoint, two service instances,
+nginx, Caddy and a test client. Only throwaway keys are used. The test validates
+HTTP responses through both proxies and direct mTLS requests to the origin.
+It does not exercise DigitalOcean ACLs, DNS, public certificate issuance or a
+successful publication. Check those separately when releasing.
+
+## Public transfer budget
+
+The two 1 TiB Droplets use eth0 for public traffic and eth1 for private
+traffic. On **both** hosts, after provisioning or replacement, verify the
+interfaces and existing qdisc before installing the promoted unit. Do not
+replace custom traffic shaping. This is an in-place host setting, outside
+cloud-init, to avoid replacing either production Droplet.
+
+```sh
+ip route show default
+tc qdisc show dev eth0
+install -m 0644 edge/public-egress.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now public-egress.service
+tc -s qdisc show dev eth0
+```
+
+The 2,500 kbit/s token bucket per host allows about 780 GiB per 31 days
+at saturation plus a 256 KiB burst. It covers static assets, TLS traffic,
+error responses and SSH, including traffic via the reserved address.
+Long queues drop packets. Saturation can slow visitors and administrators.
+Private traffic stays outside the shaper. For rollback, disable and stop
+public-egress.service and restore the previous qdisc if necessary.
+
+nginx shares five reads per second and 15 excess burst requests across
+the website, including search. Excess reads get 429. Publishing has a
+separate certificate and is outside this bucket. A busy client can consume
+the shared read budget. Review monthly team transfer and alerts separately.
+[DigitalOcean pools transfer](https://docs.digitalocean.com/platform/billing/bandwidth/)
+across the team. This limit cannot cap other resources or the total invoice.

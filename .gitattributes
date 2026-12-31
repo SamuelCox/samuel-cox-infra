@@ -1,0 +1,2 @@
+scripts/test-egress.sh text eol=lf
+edge/*.service text eol=lf

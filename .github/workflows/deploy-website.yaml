@@ -20,6 +20,9 @@ concurrency:
 
 jobs:
   checks:
+    permissions:
+      contents: read
+      packages: read
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/checks.yaml
 

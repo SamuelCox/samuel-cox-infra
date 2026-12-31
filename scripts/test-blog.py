@@ -3,6 +3,7 @@
 import http.server
 import json
 from pathlib import Path
+import re
 import runpy
 import shutil
 import socket
@@ -32,6 +33,15 @@ class Backend(http.server.BaseHTTPRequestHandler):
 
 
 class BlogTest(unittest.TestCase):
+    def test_public_egress_budget(self):
+        unit = (HERE.parent / "edge/public-egress.service").read_text()
+        rate = re.search(r"^ExecStart=/usr/sbin/tc qdisc replace dev eth0 root handle 7: "
+                         r"tbf rate (\d+)kbit burst 256kb latency 300ms$", unit, re.M)
+        self.assertIsNotNone(rate)
+        month = int(rate[1]) * 1000 * 31 * 86400 // 8 + 256 * 1024
+        self.assertGreater(month, 0)
+        self.assertLess(month, 800 * 1024**3)
+
     def test_release(self):
         self.assertRegex(install["image_ref"](), r"^ghcr.io/samuelcox/blog-service@sha256:[0-9a-f]{64}$")
         for address in ("203.0.113.10", "0.0.0.0", "127.0.0.1", "169.254.169.254", "10.1.2.3/24"):

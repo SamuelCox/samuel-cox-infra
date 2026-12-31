@@ -1,5 +1,6 @@
 """Install one promoted release on the dedicated blog Droplet. Read credentials from age."""
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -62,6 +64,15 @@ def prepare_host(data, database):
     (ROOT / "servers.pem").write_text(data["tls"]["servers"])
 
 
+def database_ca():
+    # Managed OpenSearch serves a public chain, distinct from the project CA.
+    pem = Path("/etc/ssl/certs/ISRG_Root_X1.pem").read_text()
+    fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+    if fingerprint != "96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6":
+        raise ValueError("Unexpected OpenSearch root certificate")
+    return pem
+
+
 def start(role, data, database, image):
     name = "blog-" + role
     ip = ADDRESSES[role]
@@ -82,7 +93,7 @@ def start(role, data, database, image):
     os.chown(folder, 1654, 1654)
     for filename, value in {
         "appsettings.json": json.dumps(settings), "author.pem": data["author"],
-        "database.pem": data["ca"], "tls.crt": data["tls"][role]["cert"],
+        "database.pem": database_ca(), "tls.crt": data["tls"][role]["cert"],
         "tls.key": data["tls"][role]["key"],
     }.items():
         path = folder / filename

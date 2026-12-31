@@ -66,16 +66,11 @@ resource "digitalocean_database_user" "blog" {
   depends_on = [digitalocean_database_firewall.opensearch]
 }
 
-data "digitalocean_database_ca" "blog" {
-  cluster_id = digitalocean_database_cluster.opensearch.id
-}
-
 output "blog_runtime" {
   sensitive = true
   value = {
     host = digitalocean_database_cluster.opensearch.private_host
     port = digitalocean_database_cluster.opensearch.port
-    ca   = data.digitalocean_database_ca.blog.certificate
     users = {
       for role, user in digitalocean_database_user.blog : role => {
         username = user.name

@@ -14,6 +14,10 @@ No Kubernetes, public API DNS record or load balancer is required.
 | Reader container | Managed private OpenSearch on TCP 25060 | Scoped read account and pinned CA |
 | Publisher container | Same endpoint | Scoped readwrite account and pinned CA |
 
+The private OpenSearch hostname presents a Let’s Encrypt chain. The installer
+checks the host’s ISRG Root X1 fingerprint before mounting it for the service.
+Verify the live chain before changing the pin during CA rotation.
+
 nginx drops forwarded credentials on reads and verifies the upstream TLS
 certificate. Neither container publishes a host port. Docker bridge filtering
 blocks other destinations, including metadata, and host processes cannot
